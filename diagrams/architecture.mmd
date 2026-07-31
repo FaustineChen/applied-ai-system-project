@@ -1,0 +1,14 @@
+flowchart TD
+    A[Enter user ID] --> B[Set preferences: mood/genre/feature - all optional]
+    B --> C[Exclude previously rated songs]
+    C --> D[Filter and rank: 80% exploit / 20% explore / fallback]
+    D --> E[RAG lookup: genre match first, feature similarity fallback]
+    E --> F[Generate explanation via LLM: dedup evidence + guardrail validation]
+    F --> G[Show recommendation list]
+    G --> H{User rates song}
+    H -->|Liked| I[Log interaction, weights unchanged]
+    H -->|Disliked| J[Log interaction, lower weight of smallest-gap feature]
+    J -->|Re-rank remaining songs| G
+    I --> K[End session]
+    J --> K
+    K --> L[Save to history DB for next session's RAG lookup]

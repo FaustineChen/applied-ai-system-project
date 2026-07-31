@@ -1,0 +1,86 @@
+classDiagram
+    class Song {
+      +int id
+      +str title
+      +str artist
+      +str genre
+      +str mood
+      +float energy
+      +float tempo_bpm
+      +float valence
+      +float danceability
+      +float acousticness
+    }
+
+    class UserProfile {
+      +str user_id
+      +Optional~str~ favorite_genre
+      +Optional~str~ favorite_mood
+      +Optional~float~ target_energy
+      +Optional~float~ target_danceability
+      +Optional~bool~ likes_acoustic
+    }
+
+    class InteractionLog {
+      +str user_id
+      +int song_id
+      +str feedback
+      +datetime timestamp
+      +Dict weights_used
+      +Optional~str~ mood_used
+      +Optional~str~ genre_used
+    }
+
+    class InteractionLogStore {
+      +save_interaction(log)
+      +get_history_by_user(user_id) List
+      +get_liked_by_user(user_id) List
+      +get_last_preferences(user_id) Optional
+    }
+
+    class Recommender {
+      -List~Song~ songs
+      -List~Dict~ song_dicts
+      -Dict by_id
+      +compute_target(user) Dict
+      +score_song(user, song, weights=WEIGHTS) Tuple
+      +recommend_songs(user, history, k, apply_artist_penalty) List
+      +recommend(user, history, k, apply_artist_penalty) List
+      +explain_recommendation(user, song) str
+    }
+
+    class RAGEvidenceFinder {
+      -InteractionLogStore history_store
+      -Dict song_lookup
+      +find_evidence(song, user_id) List
+      +feature_distance(song_a, song_b) float
+    }
+
+    class GeminiClient {
+      -Optional~Client~ client
+      -bool has_llm
+      +generate_explanation(song, evidence) str
+    }
+
+    class ExplanationGenerator {
+      -RAGEvidenceFinder evidence_finder
+      -GeminiClient llm_client
+      +generate_for_list(songs, user_id) Dict
+      -select_evidence(song, user_id, used_evidence) Optional
+    }
+
+    class FeedbackHandler {
+      -InteractionLogStore history_store
+      +log_feedback(user, song_id, feedback, weights)
+      +adjust_weight(disliked_song, target, weights) Dict
+    }
+
+    InteractionLogStore "1" o-- "many" InteractionLog : stores
+    Recommender ..> Song : uses
+    Recommender ..> UserProfile : uses
+    Recommender ..> InteractionLog : uses
+    RAGEvidenceFinder ..> Song : uses
+    RAGEvidenceFinder --> InteractionLogStore : queries
+    ExplanationGenerator --> RAGEvidenceFinder : uses
+    ExplanationGenerator --> GeminiClient : uses
+    FeedbackHandler --> InteractionLogStore : writes to
