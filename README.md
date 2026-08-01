@@ -1,7 +1,28 @@
 # VibeFinder Extension — Implementation Spec
 
+## Project Summary
+
+---
+
 ## How The System Works
-### 1. User Entry
+
+### Data model
+
+- Each `Song` stores the following attributes:
+  - `title`, `artist` — identification/display only, not used in scoring
+  - `genre` — categorical, used as a hard filter
+  - `mood` — categorical, used as a hard filter
+  - `energy`, `valence`, `danceability`, `acousticness` — continuous numeric features (0–1 range), used for similarity ranking
+- The `UserProfile` stores a subset of the `Song` attributes — only the ones relevant to personalization, not metadata like title/artist. All fields are optional (can be `None`), since a user is not required to fill in every preference:
+  - `favorite_genre` (str, optional)
+  - `favorite_mood` (str, optional)
+  - `target_energy` (float, optional)
+  - `target_danceability` (float, optional)
+  - `likes_acoustic` (bool, optional)
+
+  **Note**: there is no explicit `target_valence` field. Valence is derived from `favorite_mood` rather than stored directly, since valence and mood both describe emotional pleasantness and would otherwise duplicate the same signal.
+
+### 1. User entry
 
 - User enters a user ID.
 - If history exists: show last session's genre, mood, and feature preferences for reference.
@@ -12,23 +33,60 @@
 - All preference fields (genre, mood, feature targets) are **optional** for everyone.
 - Artist diversity toggle (optional) is asked regardless of new/returning status.
 
-### 2. Recommendation Generation
+### 2. Recommendation generation
 
-1. Exclude songs the user has already heard/rated in recent history (filter out before ranking).
-2. Rank candidates:
-   - 80% exploit (best match to target/weights)
-   - 20% explore (broadened criteria for diversity)
-   - If pool is still too small: fallback to pure feature-similarity ranking
-3. Output per song: `Title, Artist, Tier, Score, Explanation`
+The recommender uses a two-stage filter → rank pipeline, split into an exploit and an explore component to balance accuracy with diversity (avoiding filter bubbles).
 
-### 3. RAG-Based Explanation
+**Step 0 — Exclude history**
+Songs the user has already heard/rated in recent history are removed from the candidate pool before filtering begins.
+
+**Stage 1 — Filter (categorical, hard match)**
+
+| Tier | Genre | Mood | Share of results |
+|------|-------|------|-------------------|
+| Exploit | must match `favorite_genre` (if provided) | must match `favorite_mood` (if provided) | ~80% |
+| Explore — Strategy A | must match | must **differ** | ~20% combined |
+| Explore — Strategy B | must **differ** | must match | |
+
+Strategy A and B candidates are pooled together for explore rather than each being assigned a fixed sub-quota.
+
+**Stage 2 — Rank (numeric similarity)**
+Both exploit and explore candidates are scored with the *same* weighted distance function — only the Stage 1 filter condition differs between them, since genre/mood are categorical filters, not scored dimensions:
+
+| Dimension | Source of target value | Scoring method |
+| --------- | ---------------------- | -------------- |
+| `energy` | user's `target_energy` if provided | `1 - abs(target - song.energy)` |
+| `valence` | derived from `favorite_mood` (if mood was provided) | `1 - abs(target - song.valence)` |
+| `danceability` | user's `target_danceability` if provided | `1 - abs(target - song.danceability)` |
+| `acousticness` | user's `likes_acoustic` (boolean) | `song.acousticness` if True, else `1 - song.acousticness` |
+
+Each dimension has a weight. If the user didn't provide a preference for a dimension, its weight is set to 0, so it doesn't affect the final score.
+
+```
+final_score = w_energy * energy_score
+            + w_valence * valence_score
+            + w_danceability * danceability_score
+            + w_acousticness * acousticness_score
+```
+
+All candidates from Stage 1 are scored using the formula above, sorted by `final_score` in descending order, and the top N are returned.
+
+**Diversity penalty (on by default, can be disabled per call)**
+While selecting the top results from the exploit and explore pools, songs are picked one at a time. After each pick, remaining candidates by an artist already selected have their score reduced (scaling with how many times that artist has already appeared), so one artist is less likely to fill multiple slots — without ever being hard-excluded. This runs independently of Stage 1/2 and can be turned off via a function parameter if a uniform, penalty-free ranking is needed.
+
+**Fallback (used only when exploit + explore can't fill the request)**
+If the combined exploit and explore pools still don't reach the requested count (e.g. a niche or nonexistent genre/mood), the system drops all categorical filters and ranks the remaining catalog purely by the Stage 2 numeric score. If even this isn't enough, fewer than k results are returned rather than padding with unrelated songs.
+
+**Output per song**: `Title, Artist, Tier, Score, Explanation`
+
+### 3. RAG-based explanation
 
 For **each** recommended song independently:
 
 1. Query the user's liked-song history for this song's **genre**.
    - If ≥2 genre matches → rank them by feature distance (energy/danceability/acousticness/valence) to this song, take top 2.
    - If exactly 1 genre match → that one is evidence #1; evidence #2 is the closest feature-similarity match from the rest of history (any genre).
-   - If 0 genre matches → skip genre step entirely, rank **all** liked history by feature distance, take top 2.
+   - If 0 genre matches → skip the genre step entirely, rank **all** liked history by feature distance, take top 2.
 2. Each song ends up with an ordered evidence list (best → 2nd best).
 
 **Deduplication across the list** (process songs in order):
@@ -37,41 +95,87 @@ For **each** recommended song independently:
 - If the 2nd-best is also already used → no evidence attached; explanation falls back to numeric-only (no historical reference).
 
 **Explanation text**:
-- Always includes the numeric feature explanation (baseline, unchanged from existing system).
+- Always includes the numeric feature explanation (baseline, from Stage 2 scoring above).
 - If evidence exists, append one sentence referencing it:
   - Genre match: *"...and shares the same hip-hop style as [Song A], which you liked before."*
   - Feature match: *"...its energy and danceability are close to [Song B] (pop), which you liked before."*
-- LLM only writes the sentence from the evidence data provided — it must not invent songs or genres not in that data. Guardrail validates the generated sentence references only the provided evidence.
+- The LLM only writes the sentence from the evidence data provided — it must not invent songs or genres not in that data. A guardrail validates that the generated sentence references only the provided evidence.
 
-### 4. User Feedback (per song)
+### 4. User feedback (per song)
 
-- **Liked** → save log entry, weights unchanged.
-- **Disliked** → save log entry, then adjust weights and re-rank immediately.
+- All 5 recommended songs are shown together, each with its explanation.
+- The user is asked which songs (if any) they liked, and which (if any) they disliked — both optional, both can be zero, one, or several of the 5.
+- Every marked song (liked or disliked) is logged. Unmarked songs are left neutral and not logged.
+- If no songs were marked as disliked (whether the user liked some, all, or marked nothing) → the session ends.
+- If any songs were marked as disliked → weights are adjusted once per disliked song, applied in sequence (see rule below), and a fresh batch of 5 is generated with the updated weights. Songs shown in this batch (liked or disliked) are excluded from the next batch.
 
-**Weight adjustment rule (on dislike)**:
+**Weight adjustment rule (applied once per disliked song, in sequence):**
 - Compare the rejected song's features to the target values.
-- Find the feature with the **smallest gap** (i.e., it matched the target but the user still disliked the song).
-- Lower that feature's weight — the reasoning: since it matched but didn't drive satisfaction, it's likely not something this user actually cares about.
+- Find the feature with the smallest gap (i.e., it matched the target but the user still disliked the song).
+- Lower that feature's weight by a fixed step, floored at 0 (weights never go negative) — the reasoning: since it matched but didn't drive satisfaction, it's likely not something this user actually cares about.
+- If multiple songs in the batch are disliked, this is applied once per song in sequence — a feature that comes up as the smallest gap for more than one disliked song accumulates a larger reduction, which is intentional: repeated signal toward the same feature is stronger evidence it doesn't matter to this user.
+- Because the diff calculation only compares each song's features to the target (not to the current weights), the order in which disliked songs are processed doesn't change the final result — only how many times the weights dict is updated along the way.
 
 **Log entry fields**: `user_id, song_id, mood/genre preference used this session, feedback, timestamp, weights_used`
 
-### 5. Scope Rules
+### 5. Scope rules
 
 - Weight adjustments are **session-scoped only** — always reset to default weights at the start of a new session, regardless of reused mood/genre.
 - Liked/disliked history **never** affects ranking scores directly — it is only used for RAG evidence in explanations.
 
+---
+
+## Getting Started
+
+### Setup
+
+1. Create a virtual environment (optional but recommended):
+
+   ```bash
+   python -m venv .venv
+   source .venv/bin/activate      # Mac or Linux
+   .venv\Scripts\activate         # Windows
+
+2. Install dependencies
+
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+3. Run the app:
+
+   ```bash
+   python main.py
+   ```
+
+### Running Tests
+
+Run the starter tests with:
+
+  ```bash
+  pytest
+  ```
+
+You can add more tests in `tests/test_recommender.py`.
+
+---
+
+## Sample Recommendation Output
+
+Paste a sample of your recommender's output here as a text block so a reader can see what it produces:
+
+```
+```
+---
+
+## Experiments You Tried
 
 
-- Each `Song` stores the following attributes:
-  - `title`, `artist` — identification/display only, not used in scoring
-  - `genre` — categorical, used as a hard filter
-  - `mood` — categorical, used as a hard filter
-  - `energy`, `valence`, `danceability`, `acousticness` — continuous numeric features (0–1 range), used for similarity ranking
-- The `UserProfile` stores a subset of the Song attributes — only the ones relevant to personalization, not metadata like title/artist. All fields are optional (can be None), since a user is not required to fill in every preference:
-  - `favorite_genre` (str, optional)
-  - `favorite_mood` (str, optional)
-  - `target_energy` (float, optional)
-  - `target_danceability` (float, optional)
-  - `likes_acoustic` (bool, optional)
+---
+
+## Limitations and Risks
 
 
+---
+
+## Reflection

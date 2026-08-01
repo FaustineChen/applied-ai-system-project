@@ -2,3 +2,5 @@ pandas
 pytest
 streamlit
 tabulate
+google-genai>=1.0.0
+python-dotenv>=1.0.0
