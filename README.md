@@ -79,7 +79,7 @@ Internal diagnostics (session weights each round, whether the LLM call succeeded
 python main.py --verbose
 ```
 
-### Running tests
+### 5. Running tests
 
 Make sure the virtual environment from Setup step 1 is activated in this terminal, then:
 
@@ -363,6 +363,10 @@ tests\test_recommender.py ................                                      
 
 ## Reflection
 
-*(A brief, general note on what this project taught you about AI and problem-solving. Keep this high-level — the graded reflection on AI collaboration, one helpful/one flawed AI suggestion, and system limitations belongs in `model_card.md`, not here.)*
+This project taught me that having a clear architecture matters more than getting the prompts right. Once the pipeline stages and class boundaries were well-defined, working with AI on the rest of the implementation went smoothly. When the design was vague, the AI's output got inconsistent and started contradicting earlier decisions — a clear structure keeps AI-assisted coding on track.
+
+It also reinforced that passing tests and clean-looking output don't guarantee correctness. Several real bugs only surfaced once tests targeted edge cases and failure paths, not just normal use.
+
+*(See `model_card.md` for the graded reflection on AI collaboration, one helpful and one flawed AI suggestion, and system limitations.)*
 
 ---
