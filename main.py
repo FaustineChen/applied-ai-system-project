@@ -1,3 +1,6 @@
+import argparse
+import logging
+
 from constants import WEIGHTS
 from explanation_generator import ExplanationGenerator
 from feedback_handler import FeedbackHandler
@@ -10,6 +13,8 @@ from tabulate import tabulate
 from user_profile import UserProfile
 
 SONGS = load_songs("data/songs.csv")
+
+logger = logging.getLogger(__name__)
 
 
 def get_user_profile(history_store: InteractionLogStore) -> UserProfile:
@@ -96,7 +101,7 @@ def run_session(user, weights, history, recommender, explanation_generator, feed
     in sequence) and regenerate a fresh batch. Ends when a batch produces
     no dislikes (including when nothing was marked at all)."""
     while True:
-        # print(weights)
+        logger.debug("current weights: %s", weights)
         # --- 2. Recommendation generation ---
         results = recommender.recommend_with_metadata(user, history, k=5)
         songs = [song for song, _score, _explanation, _tier in results]
@@ -141,7 +146,24 @@ def run_session(user, weights, history, recommender, explanation_generator, feed
         history = history_store.get_history_by_user(user.user_id)
 
 
+def parse_args():
+    parser = argparse.ArgumentParser(description="VibeFinder 2.0 CLI")
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Show internal diagnostics (session weights each round, LLM call outcomes). "
+        "Off by default for a clean user-facing demo.",
+    )
+    return parser.parse_args()
+
+
 def main():
+    args = parse_args()
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.WARNING,
+        format="[%(name)s] %(message)s",
+    )
+
     # --- wiring: build each class once, share instances where needed ---
     history_store = InteractionLogStore()
     recommender = Recommender(SONGS)

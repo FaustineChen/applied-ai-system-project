@@ -1,1 +1,58 @@
-[]
+[
+  {
+    "user_id": "dev_test",
+    "song_id": 1,
+    "feedback": "liked",
+    "timestamp": "2026-08-02T17:44:28.037342",
+    "weights_used": {
+      "energy": 0.3,
+      "danceability": 0.3,
+      "acousticness": 0.3,
+      "valence": 0.1
+    },
+    "mood_used": "happy",
+    "genre_used": "pop"
+  },
+  {
+    "user_id": "dev_test",
+    "song_id": 25,
+    "feedback": "disliked",
+    "timestamp": "2026-08-02T17:44:28.039193",
+    "weights_used": {
+      "energy": 0.25,
+      "danceability": 0.3,
+      "acousticness": 0.3,
+      "valence": 0.05
+    },
+    "mood_used": "happy",
+    "genre_used": "pop"
+  },
+  {
+    "user_id": "dev_test",
+    "song_id": 10,
+    "feedback": "liked",
+    "timestamp": "2026-08-02T17:45:22.764622",
+    "weights_used": {
+      "energy": 0.25,
+      "danceability": 0.3,
+      "acousticness": 0.3,
+      "valence": 0.05
+    },
+    "mood_used": "happy",
+    "genre_used": "pop"
+  },
+  {
+    "user_id": "dev_test",
+    "song_id": 21,
+    "feedback": "disliked",
+    "timestamp": "2026-08-02T17:47:16.706726",
+    "weights_used": {
+      "energy": 0.3,
+      "danceability": 0.3,
+      "acousticness": 0.3,
+      "valence": 0.0
+    },
+    "mood_used": "happy",
+    "genre_used": "pop"
+  }
+]

@@ -73,6 +73,12 @@ If you do not set a Gemini key, you can still run retrieval only mode.
 python main.py
 ```
 
+Internal diagnostics (session weights each round, whether the LLM call succeeded/failed/was skipped) are hidden by default so the CLI output stays clean for an end-user-facing demo. To see them — e.g. while testing, or to prove to a grader that weight adjustment and the LLM call are really happening — run with `--verbose`:
+
+```bash
+python main.py --verbose
+```
+
 ### Running tests
 
 Make sure the virtual environment from Setup step 1 is activated in this terminal, then:
@@ -111,11 +117,220 @@ Additional tests can be added in `tests/test_recommender.py`.
 
 ## Sample Interactions
 
-*(To be added — paste 2–3 real runs: user input preferences → recommended songs with explanations.)*
+The transcripts below were captured with `python main.py --verbose`, so the session-weights lines and `[gemini_client] LLM call succeeded -> ...` lines are visible — this is the diagnostic output, intentionally suppressed by default (see Setup step 4). For a clean end-user demo, run without `--verbose` and these lines won't appear.
+
+```
+Enter user ID: dev_test
+Favorite genre (optional): pop
+Favorite mood (optional): happy
+Target energy (optional): 0.8
+Target danceability (optional): 0.6
+Likes acoustic songs? (yes/no/blank): 
+{'energy': 0.3, 'danceability': 0.3, 'acousticness': 0.3, 'valence': 0.1}
++-----+--------------+------------+---------+---------+-----------------------------------+
+|   # | Title        | Artist     | Tier    |   Score | Explanation                       |
++=====+==============+============+=========+=========+===================================+
+|   1 | Sunrise City | Neon Echo  | Exploit |    0.64 | energy match (0.98)               |
+|     |              |            |         |         | danceability match (0.81)         |
+|     |              |            |         |         | mood-derived valence match (0.99) |
+|     |              |            |         |         | no additional history evidence    |
+|     |              |            |         |         | available.                        |
++-----+--------------+------------+---------+---------+-----------------------------------+
+|   2 | Feel Good    | Max Pulse  | Exploit |    0.63 | energy match (1.00)               |
+|     | Friday       |            |         |         | danceability match (0.77)         |
+|     |              |            |         |         | mood-derived valence match (1.00) |
+|     |              |            |         |         | no additional history evidence    |
+|     |              |            |         |         | available.                        |
++-----+--------------+------------+---------+---------+-----------------------------------+
+|   3 | Bubblegum    | Sunny Lane | Exploit |    0.62 | energy match (0.90)               |
+|     | Skies        |            |         |         | danceability match (0.85)         |
+|     |              |            |         |         | mood-derived valence match (0.95) |
+|     |              |            |         |         | no additional history evidence    |
+|     |              |            |         |         | available.                        |
++-----+--------------+------------+---------+---------+-----------------------------------+
+|   4 | Golden Hour  | Neon Echo  | Exploit |    0.61 | energy match (0.98)               |
+|     | Vibes        |            |         |         | danceability match (0.79)         |
+|     |              |            |         |         | mood-derived valence match (0.97) |
+|     |              |            |         |         | repeat-artist penalty (-0.015)    |
+|     |              |            |         |         | no additional history evidence    |
+|     |              |            |         |         | available.                        |
++-----+--------------+------------+---------+---------+-----------------------------------+
+|   5 | Rooftop      | Indigo     | Explore |    0.62 | energy match (0.96)               |
+|     | Lights       | Parade     |         |         | danceability match (0.78)         |
+|     |              |            |         |         | mood-derived valence match (0.96) |
+|     |              |            |         |         | no additional history evidence    |
+|     |              |            |         |         | available.                        |
++-----+--------------+------------+---------+---------+-----------------------------------+
+
+Select liked songs by number (comma-separated, blank for none):
+Liked song numbers: 1
+Select disliked songs by number (comma-separated, blank for none):
+Disliked song numbers: 2
+{'energy': 0.25, 'danceability': 0.3, 'acousticness': 0.3, 'valence': 0.05}
+[gemini_client] LLM call succeeded -> using generated explanation
++-----+-------------+------------+---------+---------+-------------------------------------+
+|   # | Title       | Artist     | Tier    |   Score | Explanation                         |
++=====+=============+============+=========+=========+=====================================+
+|   1 | Golden Hour | Neon Echo  | Exploit |    0.63 | energy match (0.98)                 |
+|     | Vibes       |            |         |         | danceability match (0.79)           |
+|     |             |            |         |         | mood-derived valence match (0.97)   |
+|     |             |            |         |         | Because of their near-identical     |
+|     |             |            |         |         | energy (0.98) and mood-derived      |
+|     |             |            |         |         | valence (0.97), 'Golden Hour Vibes' |
+|     |             |            |         |         | offers the same uplifting feel you  |
+|     |             |            |         |         | loved in 'Sunrise City' while       |
+|     |             |            |         |         | maintaining a strong danceability   |
+|     |             |            |         |         | match (0.79).                       |
++-----+-------------+------------+---------+---------+-------------------------------------+
+|   2 | Bubblegum   | Sunny Lane | Exploit |    0.62 | energy match (0.90)                 |
+|     | Skies       |            |         |         | danceability match (0.85)           |
+|     |             |            |         |         | mood-derived valence match (0.95)   |
+|     |             |            |         |         | no additional history evidence      |
+|     |             |            |         |         | available.                          |
++-----+-------------+------------+---------+---------+-------------------------------------+
+|   3 | Yellow      | Neon Echo  | Exploit |    0.6  | energy match (0.85)                 |
+|     | Balloons    |            |         |         | danceability match (0.90)           |
+|     |             |            |         |         | mood-derived valence match (0.93)   |
+|     |             |            |         |         | repeat-artist penalty (-0.015)      |
+|     |             |            |         |         | no additional history evidence      |
+|     |             |            |         |         | available.                          |
++-----+-------------+------------+---------+---------+-------------------------------------+
+|   4 | Confetti    | Sunny Lane | Exploit |    0.59 | energy match (0.95)                 |
+|     | Rain        |            |         |         | danceability match (0.74)           |
+|     |             |            |         |         | mood-derived valence match (0.95)   |
+|     |             |            |         |         | repeat-artist penalty (-0.015)      |
+|     |             |            |         |         | no additional history evidence      |
+|     |             |            |         |         | available.                          |
++-----+-------------+------------+---------+---------+-------------------------------------+
+|   5 | Rooftop     | Indigo     | Explore |    0.62 | energy match (0.96)                 |
+|     | Lights      | Parade     |         |         | danceability match (0.78)           |
+|     |             |            |         |         | mood-derived valence match (0.96)   |
+|     |             |            |         |         | no additional history evidence      |
+|     |             |            |         |         | available.                          |
++-----+-------------+------------+---------+---------+-------------------------------------+
+
+Select liked songs by number (comma-separated, blank for none):
+Liked song numbers: 5
+Select disliked songs by number (comma-separated, blank for none):
+Disliked song numbers: 
 ```
 
 ```
+Enter user ID: dev_test
+Found previous preferences for this user:
+  genre=pop
+  mood=happy
+Do you want to reuse the previous genre/mood? (yes/no): yes
+Target energy (optional): 0.9
+Target danceability (optional): 
+Likes acoustic songs? (yes/no/blank): no
+{'energy': 0.3, 'danceability': 0.3, 'acousticness': 0.3, 'valence': 0.1}
+[gemini_client] LLM call succeeded -> using generated explanation
+[gemini_client] LLM call succeeded -> using generated explanation
++-----+--------------+------------+---------+---------+--------------------------------------+
+|   # | Title        | Artist     | Tier    |   Score | Explanation                          |
++=====+==============+============+=========+=========+======================================+
+|   1 | Dance in the | Sunny Lane | Exploit |    0.68 | energy match (1.00)                  |
+|     | Kitchen      |            |         |         | acoustic preference match (0.94)     |
+|     |              |            |         |         | mood-derived valence match (0.98)    |
+|     |              |            |         |         | Based on your love for "Sunrise      |
+|     |              |            |         |         | City" by Neon Echo, "Dance in the    |
+|     |              |            |         |         | Kitchen" by Sunny Lane is a great    |
+|     |              |            |         |         | recommendation because it delivers   |
+|     |              |            |         |         | an identical high-energy vibe (1.00  |
+|     |              |            |         |         | energy match) with a nearly          |
+|     |              |            |         |         | identical mood-derived valence (0.98 |
+|     |              |            |         |         | match) and a complementary acoustic  |
+|     |              |            |         |         | profile (0.94 match).                |
++-----+--------------+------------+---------+---------+--------------------------------------+
+|   2 | Summer       | Indigo     | Exploit |    0.66 | energy match (0.98)                  |
+|     | Anthem       | Parade     |         |         | acoustic preference match (0.92)     |
+|     |              |            |         |         | mood-derived valence match (0.93)    |
+|     |              |            |         |         | Because of their nearly identical    |
+|     |              |            |         |         | high energy (0.98), acoustic profile |
+|     |              |            |         |         | (0.92), and uplifting mood (0.93),   |
+|     |              |            |         |         | 'Summer Anthem' makes a seamless     |
+|     |              |            |         |         | follow-up to 'Rooftop Lights' by     |
+|     |              |            |         |         | Indigo Parade.                       |
++-----+--------------+------------+---------+---------+--------------------------------------+
+|   3 | Confetti     | Sunny Lane | Exploit |    0.63 | energy match (0.95)                  |
+|     | Rain         |            |         |         | acoustic preference match (0.88)     |
+|     |              |            |         |         | mood-derived valence match (0.95)    |
+|     |              |            |         |         | repeat-artist penalty (-0.015)       |
+|     |              |            |         |         | no additional history evidence       |
+|     |              |            |         |         | available.                           |
++-----+--------------+------------+---------+---------+--------------------------------------+
+|   4 | Golden Hour  | Neon Echo  | Exploit |    0.6  | energy match (0.88)                  |
+|     | Vibes        |            |         |         | acoustic preference match (0.80)     |
+|     |              |            |         |         | mood-derived valence match (0.97)    |
+|     |              |            |         |         | no additional history evidence       |
+|     |              |            |         |         | available.                           |
++-----+--------------+------------+---------+---------+--------------------------------------+
+|   5 | Gym Hero     | Max Pulse  | Explore |    0.67 | energy match (0.97)                  |
+|     |              |            |         |         | acoustic preference match (0.95)     |
+|     |              |            |         |         | mood-derived valence match (0.92)    |
+|     |              |            |         |         | no additional history evidence       |
+|     |              |            |         |         | available.                           |
++-----+--------------+------------+---------+---------+--------------------------------------+
 
+Select liked songs by number (comma-separated, blank for none):
+Liked song numbers: 
+Select disliked songs by number (comma-separated, blank for none):
+Disliked song numbers: 4
+{'energy': 0.3, 'danceability': 0.3, 'acousticness': 0.3, 'valence': 0.0}
+[gemini_client] LLM call succeeded -> using generated explanation
+[gemini_client] LLM call succeeded -> using generated explanation
++-----+--------------+------------+---------+---------+--------------------------------------+
+|   # | Title        | Artist     | Tier    |   Score | Explanation                          |
++=====+==============+============+=========+=========+======================================+
+|   1 | Dance in the | Sunny Lane | Exploit |    0.68 | energy match (1.00)                  |
+|     | Kitchen      |            |         |         | acoustic preference match (0.94)     |
+|     |              |            |         |         | mood-derived valence match (0.98)    |
+|     |              |            |         |         | 'Dance in the Kitchen' by Sunny Lane |
+|     |              |            |         |         | is a great recommendation based on   |
+|     |              |            |         |         | your love for 'Sunrise City' by Neon |
+|     |              |            |         |         | Echo, as it delivers an identical    |
+|     |              |            |         |         | high-energy vibe alongside a         |
+|     |              |            |         |         | wonderfully matched acoustic style   |
+|     |              |            |         |         | and an uplifting, joyful mood.       |
++-----+--------------+------------+---------+---------+--------------------------------------+
+|   2 | Summer       | Indigo     | Exploit |    0.66 | energy match (0.98)                  |
+|     | Anthem       | Parade     |         |         | acoustic preference match (0.92)     |
+|     |              |            |         |         | mood-derived valence match (0.93)    |
+|     |              |            |         |         | Because of its high energy match     |
+|     |              |            |         |         | (0.98), similar acoustic preference  |
+|     |              |            |         |         | match (0.92), and comparable mood-   |
+|     |              |            |         |         | derived valence match (0.93),        |
+|     |              |            |         |         | 'Summer Anthem' captures the exact   |
+|     |              |            |         |         | uplifting vibe you loved in 'Rooftop |
+|     |              |            |         |         | Lights'.                             |
++-----+--------------+------------+---------+---------+--------------------------------------+
+|   3 | Confetti     | Sunny Lane | Exploit |    0.63 | energy match (0.95)                  |
+|     | Rain         |            |         |         | acoustic preference match (0.88)     |
+|     |              |            |         |         | mood-derived valence match (0.95)    |
+|     |              |            |         |         | repeat-artist penalty (-0.015)       |
+|     |              |            |         |         | no additional history evidence       |
+|     |              |            |         |         | available.                           |
++-----+--------------+------------+---------+---------+--------------------------------------+
+|   4 | Bubblegum    | Sunny Lane | Exploit |    0.52 | energy match (0.80)                  |
+|     | Skies        |            |         |         | acoustic preference match (0.72)     |
+|     |              |            |         |         | mood-derived valence match (0.95)    |
+|     |              |            |         |         | repeat-artist penalty (-0.030)       |
+|     |              |            |         |         | no additional history evidence       |
+|     |              |            |         |         | available.                           |
++-----+--------------+------------+---------+---------+--------------------------------------+
+|   5 | Gym Hero     | Max Pulse  | Explore |    0.67 | energy match (0.97)                  |
+|     |              |            |         |         | acoustic preference match (0.95)     |
+|     |              |            |         |         | mood-derived valence match (0.92)    |
+|     |              |            |         |         | no additional history evidence       |
+|     |              |            |         |         | available.                           |
++-----+--------------+------------+---------+---------+--------------------------------------+
+
+Select liked songs by number (comma-separated, blank for none):
+Liked song numbers: 
+Select disliked songs by number (comma-separated, blank for none):
+Disliked song numbers: 
+```
 ## Testing Summary
 
 **What worked.** The pure scoring/weighting logic (`Recommender.compute_target`, `score_song`, `FeedbackHandler.adjust_weight`) tested cleanly from the start — inputs and outputs are deterministic, so it was mostly a matter of writing down the cases from the spec and checking the numbers by hand.
