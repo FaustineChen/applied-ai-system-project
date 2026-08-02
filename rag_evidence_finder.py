@@ -21,9 +21,34 @@ class RAGEvidenceFinder:
         evidence for recommending `song`: genre matches first (closest by
         feature distance), falling back to feature-distance ranking across
         all liked songs if genre matches are insufficient."""
-        ...
+        liked_logs = self.history_store.get_liked_by_user(user_id)
+        liked_songs = [self.song_lookup[log.song_id] for log in liked_logs if log.song_id in self.song_lookup]
+
+        if not liked_songs:
+            return []
+
+        genre_matches = [candidate for candidate in liked_songs if candidate.genre == song.genre]
+        if len(genre_matches) >= 1:
+            ranked = sorted(
+                genre_matches,
+                key=lambda candidate: (self.feature_distance(candidate, song), candidate.title),
+            )
+            return ranked[:2]
+
+        ranked = sorted(
+            liked_songs,
+            key=lambda candidate: (self.feature_distance(candidate, song), candidate.title),
+        )
+        return ranked[:2]
 
     def feature_distance(self, song_a: Song, song_b: Song) -> float:
         """Sum of absolute differences across energy/danceability/acousticness/
         valence between two songs — lower means more similar."""
-        ...
+        return sum(
+            [
+                abs(song_a.energy - song_b.energy),
+                abs(song_a.danceability - song_b.danceability),
+                abs(song_a.acousticness - song_b.acousticness),
+                abs(song_a.valence - song_b.valence),
+            ]
+        )

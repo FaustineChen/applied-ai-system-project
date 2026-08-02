@@ -1,0 +1,31 @@
+id,title,artist,genre,mood,energy,tempo_bpm,valence,danceability,acousticness
+1,Sunrise City,Neon Echo,pop,happy,0.82,118,0.84,0.79,0.18
+2,Midnight Coding,LoRoom,lofi,chill,0.42,78,0.56,0.62,0.71
+3,Storm Runner,Voltline,rock,intense,0.91,152,0.48,0.66,0.10
+4,Library Rain,Paper Lanterns,lofi,chill,0.35,72,0.60,0.58,0.86
+5,Gym Hero,Max Pulse,pop,intense,0.93,132,0.77,0.88,0.05
+6,Spacewalk Thoughts,Orbit Bloom,ambient,chill,0.28,60,0.65,0.41,0.92
+7,Coffee Shop Stories,Slow Stereo,jazz,relaxed,0.37,90,0.71,0.54,0.89
+8,Night Drive Loop,Neon Echo,synthwave,moody,0.75,110,0.49,0.73,0.22
+9,Focus Flow,LoRoom,lofi,focused,0.40,80,0.59,0.60,0.78
+10,Rooftop Lights,Indigo Parade,indie pop,happy,0.76,124,0.81,0.82,0.35
+11,Moonlight Sonata Reimagined,Elena Voss,classical,peaceful,0.25,66,0.55,0.20,0.95
+12,Autumn Piano Study,Elena Voss,classical,peaceful,0.18,58,0.50,0.15,0.97
+13,Concerto for Strings No.3,Bramwell Ensemble,classical,peaceful,0.45,96,0.62,0.30,0.88
+14,Street Symphony,Trace Ellis,hip-hop,confident,0.68,95,0.58,0.85,0.08
+15,Concrete Dreams,Trace Ellis,hip-hop,angry,0.85,140,0.32,0.80,0.06
+16,Late Night Cypher,Duke Marrow,hip-hop,confident,0.72,88,0.61,0.90,0.05
+17,Old Porch Stories,Willow Creek,folk,nostalgic,0.30,84,0.68,0.45,0.80
+18,Fields We Knew,Willow Creek,folk,nostalgic,0.22,70,0.72,0.38,0.85
+19,Pulse Horizon,Kilowatt,electronic,euphoric,0.88,128,0.86,0.91,0.04
+20,Neon Skyline Rush,Kilowatt,electronic,euphoric,0.95,138,0.90,0.93,0.03
+21,Golden Hour Vibes,Neon Echo,pop,happy,0.78,120,0.88,0.81,0.20
+22,Confetti Rain,Sunny Lane,pop,happy,0.85,126,0.90,0.86,0.12
+23,Bubblegum Skies,Sunny Lane,pop,happy,0.70,112,0.80,0.75,0.28
+24,Summer Anthem,Indigo Parade,pop,happy,0.88,130,0.92,0.89,0.08
+25,Feel Good Friday,Max Pulse,pop,happy,0.80,122,0.85,0.83,0.15
+26,Yellow Balloons,Neon Echo,pop,happy,0.65,108,0.78,0.70,0.40
+27,Dance in the Kitchen,Sunny Lane,pop,happy,0.90,134,0.87,0.92,0.06
+28,Rainy Window Seat,Paper Lanterns,lofi,chill,0.38,74,0.58,0.55,0.80
+29,Slow Sunday Morning,LoRoom,lofi,chill,0.30,68,0.62,0.50,0.90
+30,Tea and Vinyl,Paper Lanterns,lofi,chill,0.45,82,0.57,0.65,0.75

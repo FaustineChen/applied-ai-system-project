@@ -1,0 +1,44 @@
+[
+  {
+    "user_id": "dev_test",
+    "song_id": 1,
+    "feedback": "liked",
+    "timestamp": "2026-08-02T14:18:39.587489",
+    "weights_used": {
+      "energy": 0.3,
+      "danceability": 0.3,
+      "acousticness": 0.3,
+      "valence": 0.1
+    },
+    "mood_used": "happy",
+    "genre_used": "pop"
+  },
+  {
+    "user_id": "dev_test",
+    "song_id": 25,
+    "feedback": "disliked",
+    "timestamp": "2026-08-02T14:18:39.589400",
+    "weights_used": {
+      "energy": 0.2,
+      "danceability": 0.3,
+      "acousticness": 0.3,
+      "valence": 0.1
+    },
+    "mood_used": "happy",
+    "genre_used": "pop"
+  },
+  {
+    "user_id": "dev_test",
+    "song_id": 24,
+    "feedback": "liked",
+    "timestamp": "2026-08-02T14:19:46.532690",
+    "weights_used": {
+      "energy": 0.2,
+      "danceability": 0.3,
+      "acousticness": 0.3,
+      "valence": 0.1
+    },
+    "mood_used": "happy",
+    "genre_used": "pop"
+  }
+]
