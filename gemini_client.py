@@ -1,8 +1,19 @@
+import logging
 import os
 from typing import Optional
+from dotenv import load_dotenv
 from google import genai
 
 from song import Song
+
+load_dotenv()
+
+logger = logging.getLogger(__name__)
+if not logger.handlers:
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("[GeminiClient] %(message)s"))
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
 
 
 class GeminiClient:
@@ -26,41 +37,38 @@ class GeminiClient:
             self.has_llm = False
 
     def generate_explanation(
-        self, song: Song, evidence: Optional[Song], base_explanation: Optional[str] = None
+        self, song: Song, evidence: Song, base_explanation: Optional[str] = None
     ) -> str:
-        """Call the LLM to turn a song, optional RAG evidence, and the numeric
+        """Call the LLM to turn a song, its RAG evidence, and the numeric
         score explanation into a natural-language reason. Falls back to a concise
         template when the LLM is unavailable or the API call fails."""
         if not self.has_llm or self.client is None:
+            logger.info("LLM unavailable (no API key or client init failed) -> using template fallback")
             return self._fallback_explanation(song, evidence)
 
         try:
             prompt = self._build_prompt(song, evidence, base_explanation)
             response = self.client.models.generate_content(
-                model="gemini-2.0-flash",
+                model="gemini-flash-lite-latest",
                 contents=prompt,
             )
             text = getattr(response, "text", None)
             if text:
+                logger.info("LLM call succeeded -> using generated explanation")
                 return text.strip()
-        except Exception:
-            pass
+            logger.info("LLM call returned empty text -> using template fallback")
+        except Exception as exc:
+            logger.info("LLM call failed (%s) -> using template fallback", exc)
 
         return self._fallback_explanation(song, evidence)
 
     def _build_prompt(
-        self, song: Song, evidence: Optional[Song], base_explanation: Optional[str] = None
+        self, song: Song, evidence: Song, base_explanation: Optional[str] = None
     ) -> str:
         base_context = ""
         if base_explanation:
             base_context = (
                 f" The numeric reasoning is: {base_explanation}."
-            )
-
-        if evidence is None:
-            return (
-                f"Write one short sentence explaining why the song '{song.title}' by "
-                f"{song.artist} is a good recommendation.{base_context} Keep it concise and natural."
             )
 
         evidence_text = f"{evidence.title} by {evidence.artist}"
@@ -70,10 +78,7 @@ class GeminiClient:
             f"{evidence_text}.{base_context} Use the evidence song and the numeric reasoning to make the explanation sound helpful."
         )
 
-    def _fallback_explanation(self, song: Song, evidence: Optional[Song]) -> str:
-        if evidence is None:
-            return ""
-
+    def _fallback_explanation(self, song: Song, evidence: Song) -> str:
         if evidence.genre == song.genre:
             return (
                 "this fits your taste, and it shares the "

@@ -96,6 +96,7 @@ def run_session(user, weights, history, recommender, explanation_generator, feed
     in sequence) and regenerate a fresh batch. Ends when a batch produces
     no dislikes (including when nothing was marked at all)."""
     while True:
+        # print(weights)
         # --- 2. Recommendation generation ---
         results = recommender.recommend_with_metadata(user, history, k=5)
         songs = [song for song, _score, _explanation, _tier in results]

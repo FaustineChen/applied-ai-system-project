@@ -45,8 +45,11 @@ class ExplanationGenerator:
     def _build_explanation(
         self, song: Song, evidence: Optional[Song], base_explanation: Optional[str] = None
     ) -> str:
+        if evidence is None:
+            return "no additional history evidence available."
+
         if self.llm_client is None:
-            return ""
+            return "no additional history evidence available."
 
         try:
             explanation = self.llm_client.generate_explanation(song, evidence, base_explanation)
@@ -55,4 +58,4 @@ class ExplanationGenerator:
         except Exception:
             pass
 
-        return ""
+        return "no additional history evidence available."

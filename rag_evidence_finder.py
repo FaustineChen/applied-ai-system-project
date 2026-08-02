@@ -28,12 +28,25 @@ class RAGEvidenceFinder:
             return []
 
         genre_matches = [candidate for candidate in liked_songs if candidate.genre == song.genre]
-        if len(genre_matches) >= 1:
+
+        if len(genre_matches) >= 2:
             ranked = sorted(
                 genre_matches,
                 key=lambda candidate: (self.feature_distance(candidate, song), candidate.title),
             )
             return ranked[:2]
+
+        if len(genre_matches) == 1:
+            best = genre_matches[0]
+            rest = [candidate for candidate in liked_songs if candidate is not best]
+            ranked_rest = sorted(
+                rest,
+                key=lambda candidate: (self.feature_distance(candidate, song), candidate.title),
+            )
+            evidence = [best]
+            if ranked_rest:
+                evidence.append(ranked_rest[0])
+            return evidence
 
         ranked = sorted(
             liked_songs,

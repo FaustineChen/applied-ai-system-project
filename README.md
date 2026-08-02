@@ -1,181 +1,153 @@
-# VibeFinder Extension — Implementation Spec
+# VibeFinder 2.0
 
-## Project Summary
+## Original Project (Music Recommender)
+
+This project extends **Music Recommender (Module 3)**, a content-based music recommender built with a two-stage filter → rank pipeline: genre and mood as hard categorical filters, followed by weighted-distance ranking across energy, valence, danceability, and acousticness. It already included an 80/20 exploit/explore split, an artist diversity penalty, and multi-tier fallback logic, but had no explanation generation, no feedback loop, and no logging — it returned a static ranked list and stopped there.
 
 ---
 
-## How The System Works
+## Title and Summary
 
-### Data model
+**VibeFinder 2.0** turns the original static recommender into an interactive, explainable system: it still ranks songs by filtered numeric similarity, but now generates a grounded, per-song explanation for *why* each recommendation was made, learns from the user's likes/dislikes within a session by adjusting feature weights, and logs every interaction. This matters because a recommendation list without explanation is a black box — users are more likely to trust and act on suggestions they can see the reasoning behind, and a system that never adapts to explicit "no" feedback stays static regardless of how wrong it gets.
 
-- Each `Song` stores the following attributes:
-  - `title`, `artist` — identification/display only, not used in scoring
-  - `genre` — categorical, used as a hard filter
-  - `mood` — categorical, used as a hard filter
-  - `energy`, `valence`, `danceability`, `acousticness` — continuous numeric features (0–1 range), used for similarity ranking
-- The `UserProfile` stores a subset of the `Song` attributes — only the ones relevant to personalization, not metadata like title/artist. All fields are optional (can be `None`), since a user is not required to fill in every preference:
-  - `favorite_genre` (str, optional)
-  - `favorite_mood` (str, optional)
-  - `target_energy` (float, optional)
-  - `target_danceability` (float, optional)
-  - `likes_acoustic` (bool, optional)
+---
 
-  **Note**: there is no explicit `target_valence` field. Valence is derived from `favorite_mood` rather than stored directly, since valence and mood both describe emotional pleasantness and would otherwise duplicate the same signal.
-
-### 1. User entry
-
-- User enters a user ID.
-- If history exists: show last session's genre, mood, and feature preferences for reference.
-- Returning user: choose whether to reuse genre/mood.
-  - Reuse → skip to feature preferences (still optional to reuse).
-  - Don't reuse → re-enter everything, same as a new user.
-- New user: enters preferences directly.
-- All preference fields (genre, mood, feature targets) are **optional** for everyone.
-- Artist diversity toggle (optional) is asked regardless of new/returning status.
-
-### 2. Recommendation generation
-
-The recommender uses a two-stage filter → rank pipeline, split into an exploit and an explore component to balance accuracy with diversity (avoiding filter bubbles).
-
-**Step 0 — Exclude history**
-Songs the user has already heard/rated in recent history are removed from the candidate pool before filtering begins.
-
-**Stage 1 — Filter (categorical, hard match)**
-
-| Tier | Genre | Mood | Share of results |
-|------|-------|------|-------------------|
-| Exploit | must match `favorite_genre` (if provided) | must match `favorite_mood` (if provided) | ~80% |
-| Explore — Strategy A | must match | must **differ** | ~20% combined |
-| Explore — Strategy B | must **differ** | must match | |
-
-Strategy A and B candidates are pooled together for explore rather than each being assigned a fixed sub-quota.
-
-**Stage 2 — Rank (numeric similarity)**
-Both exploit and explore candidates are scored with the *same* weighted distance function — only the Stage 1 filter condition differs between them, since genre/mood are categorical filters, not scored dimensions:
-
-| Dimension | Source of target value | Scoring method |
-| --------- | ---------------------- | -------------- |
-| `energy` | user's `target_energy` if provided | `1 - abs(target - song.energy)` |
-| `valence` | derived from `favorite_mood` (if mood was provided) | `1 - abs(target - song.valence)` |
-| `danceability` | user's `target_danceability` if provided | `1 - abs(target - song.danceability)` |
-| `acousticness` | user's `likes_acoustic` (boolean) | `song.acousticness` if True, else `1 - song.acousticness` |
-
-Each dimension has a weight. If the user didn't provide a preference for a dimension, its weight is set to 0, so it doesn't affect the final score.
+## Architecture Overview
 
 ```
-final_score = w_energy * energy_score
-            + w_valence * valence_score
-            + w_danceability * danceability_score
-            + w_acousticness * acousticness_score
+User Entry → UserProfile (new or reused)
+           → Recommendation Engine
+                Stage 0: exclude already-heard history
+                Stage 1: categorical filter (exploit 80% match / explore 20% pooled mismatch)
+                Stage 2: weighted numeric ranking (energy, valence, danceability, acousticness)
+                Diversity penalty (soft, artist-based)
+                Fallback (drop filters if pool too small)
+           → RAG Explanation Generator (per recommended song)
+                Retrieve evidence from liked-song history (genre match, else feature-distance match)
+                Deduplicate evidence across the batch
+                LLM writes one grounded sentence per song; guardrail rejects ungrounded output
+           → User Feedback
+                User marks liked/disliked songs (optional, any subset)
+                Disliked songs → weight adjustment (lower the smallest-gap feature) → regenerate batch
+                No dislikes → session ends
+           → Logging (user_id, song_id, preferences used, feedback, timestamp, weights_used)
 ```
 
-All candidates from Stage 1 are scored using the formula above, sorted by `final_score` in descending order, and the top N are returned.
+Weight adjustments are session-scoped only and reset at the start of each new session. Liked/disliked history feeds the RAG explanation step but never directly changes ranking scores — those two signals are kept deliberately separate (see Design Decisions).
 
-**Diversity penalty (on by default, can be disabled per call)**
-While selecting the top results from the exploit and explore pools, songs are picked one at a time. After each pick, remaining candidates by an artist already selected have their score reduced (scaling with how many times that artist has already appeared), so one artist is less likely to fill multiple slots — without ever being hard-excluded. This runs independently of Stage 1/2 and can be turned off via a function parameter if a uniform, penalty-free ranking is needed.
-
-**Fallback (used only when exploit + explore can't fill the request)**
-If the combined exploit and explore pools still don't reach the requested count (e.g. a niche or nonexistent genre/mood), the system drops all categorical filters and ranks the remaining catalog purely by the Stage 2 numeric score. If even this isn't enough, fewer than k results are returned rather than padding with unrelated songs.
-
-**Output per song**: `Title, Artist, Tier, Score, Explanation`
-
-### 3. RAG-based explanation
-
-For **each** recommended song independently:
-
-1. Query the user's liked-song history for this song's **genre**.
-   - If ≥2 genre matches → rank them by feature distance (energy/danceability/acousticness/valence) to this song, take top 2.
-   - If exactly 1 genre match → that one is evidence #1; evidence #2 is the closest feature-similarity match from the rest of history (any genre).
-   - If 0 genre matches → skip the genre step entirely, rank **all** liked history by feature distance, take top 2.
-2. Each song ends up with an ordered evidence list (best → 2nd best).
-
-**Deduplication across the list** (process songs in order):
-- Take the top evidence song. If it hasn't been used yet in this recommendation batch → use it, mark as used.
-- If it's already used → try the 2nd-best evidence.
-- If the 2nd-best is also already used → no evidence attached; explanation falls back to numeric-only (no historical reference).
-
-**Explanation text**:
-- Always includes the numeric feature explanation (baseline, from Stage 2 scoring above).
-- If evidence exists, append one sentence referencing it:
-  - Genre match: *"...and shares the same hip-hop style as [Song A], which you liked before."*
-  - Feature match: *"...its energy and danceability are close to [Song B] (pop), which you liked before."*
-- The LLM only writes the sentence from the evidence data provided — it must not invent songs or genres not in that data. A guardrail validates that the generated sentence references only the provided evidence.
-
-### 4. User feedback (per song)
-
-- All 5 recommended songs are shown together, each with its explanation.
-- The user is asked which songs (if any) they liked, and which (if any) they disliked — both optional, both can be zero, one, or several of the 5.
-- Every marked song (liked or disliked) is logged. Unmarked songs are left neutral and not logged.
-- If no songs were marked as disliked (whether the user liked some, all, or marked nothing) → the session ends.
-- If any songs were marked as disliked → weights are adjusted once per disliked song, applied in sequence (see rule below), and a fresh batch of 5 is generated with the updated weights. Songs shown in this batch (liked or disliked) are excluded from the next batch.
-
-**Weight adjustment rule (applied once per disliked song, in sequence):**
-- Compare the rejected song's features to the target values.
-- Find the feature with the smallest gap (i.e., it matched the target but the user still disliked the song).
-- Lower that feature's weight by a fixed step, floored at 0 (weights never go negative) — the reasoning: since it matched but didn't drive satisfaction, it's likely not something this user actually cares about.
-- If multiple songs in the batch are disliked, this is applied once per song in sequence — a feature that comes up as the smallest gap for more than one disliked song accumulates a larger reduction, which is intentional: repeated signal toward the same feature is stronger evidence it doesn't matter to this user.
-- Because the diff calculation only compares each song's features to the target (not to the current weights), the order in which disliked songs are processed doesn't change the final result — only how many times the weights dict is updated along the way.
-
-**Log entry fields**: `user_id, song_id, mood/genre preference used this session, feedback, timestamp, weights_used`
-
-### 5. Scope rules
-
-- Weight adjustments are **session-scoped only** — always reset to default weights at the start of a new session, regardless of reused mood/genre.
-- Liked/disliked history **never** affects ranking scores directly — it is only used for RAG evidence in explanations.
+Full mechanism-level detail (data model, exact scoring formulas, RAG evidence retrieval and dedup logic, weight-adjustment tie-breaking) is in [`IMPLEMENTATION_SPEC.md`](./IMPLEMENTATION_SPEC.md).
 
 ---
 
-## Getting Started
+## Setup Instructions
 
-### Setup
+### 1. Create a virtual environment (optional but recommended)
 
-1. Create a virtual environment (optional but recommended):
+```bash
+python -m venv .venv
+source .venv/bin/activate      # Mac or Linux
+.venv\Scripts\activate         # Windows
+```
 
-   ```bash
-   python -m venv .venv
-   source .venv/bin/activate      # Mac or Linux
-   .venv\Scripts\activate         # Windows
+### 2. Install dependencies
 
-2. Install dependencies
+```bash
+pip install -r requirements.txt
+```
 
-   ```bash
-   pip install -r requirements.txt
-   ```
+### 3. Configure environment variables
 
-3. Run the app:
+Copy the example file:
 
-   ```bash
-   python main.py
-   ```
+    cp .env.example .env
 
-### Running Tests
+Then edit `.env` to include your Gemini API key:
 
-Run the starter tests with:
+    GEMINI_API_KEY=your_api_key_here
 
-  ```bash
-  pytest
-  ```
+If you do not set a Gemini key, you can still run retrieval only mode.
 
-You can add more tests in `tests/test_recommender.py`.
+### 4. Run the app
+
+```bash
+python main.py
+```
+
+### Running tests
+
+Make sure the virtual environment from Setup step 1 is activated in this terminal, then:
+
+```bash
+pytest
+```
+
+If `pytest` isn't found (e.g. a fresh terminal where the venv isn't activated), run it through the interpreter directly instead:
+
+```bash
+python -m pytest
+```
+
+Additional tests can be added in `tests/test_recommender.py`.
 
 ---
 
-## Sample Recommendation Output
+## Design Decisions
 
-Paste a sample of your recommender's output here as a text block so a reader can see what it produces:
+**Valence derived from mood, not a separate user field.** `UserProfile` has no `target_valence` field because valence and mood both describe emotional pleasantness — storing both would let a user set contradictory targets for the same underlying signal. The tradeoff is less granular control for users who want to decouple the two.
+
+**Exploit/explore split with pooled strategies instead of fixed sub-quotas.** ~80% of results strictly match the user's genre and mood; the remaining ~20% is split across two explore strategies (genre-match/mood-mismatch and genre-mismatch/mood-match), pooled together rather than each guaranteed a fixed share. This avoids filter-bubble staleness while keeping the bulk of results on-target; the tradeoff is less predictable explore composition per batch.
+
+**Diversity penalty is soft, not a hard exclusion.** An artist's remaining candidates lose score (scaling with how many times they've already been picked) rather than being removed outright. This keeps a genuinely strong match available if nothing else compares, at the cost of not guaranteeing strict per-artist limits.
+
+**Fallback drops categorical filters before numeric ranking is touched.** When exploit + explore can't fill the request (e.g. a niche genre/mood), the system relaxes genre/mood matching first and re-ranks the full catalog by the same numeric score — rather than lowering ranking quality or padding with unrelated songs. If even that isn't enough, it returns fewer than k results instead of introducing irrelevant songs.
+
+**Weight adjustment only touches the feature with the smallest gap, not all features.** On a disliked song, the reasoning is that a feature which *did* match the target but still failed to produce satisfaction is likely not something this user actually cares about — so only that feature's weight is lowered (floored at 0), with ties splitting the adjustment step evenly to keep total reduction constant. This is a heuristic, not a causal model — a matched-but-disliked feature could be coincidental rather than diagnostic. Because the diff is always computed against the target rather than the current weights, adjustment order doesn't change the final result, only how many times the weights dict is written.
+
+**Liked/disliked history feeds RAG explanations only, never ranking directly.** Keeping these two feedback channels separate means the system's numeric ranking stays interpretable and testable independent of the LLM step, and a bad or hallucinated explanation can't silently bias future recommendations. The tradeoff is that explicit feedback takes one full extra step (weight adjustment) to influence ranking, rather than being incorporated immediately.
+
+**RAG evidence deduplication and a groundedness guardrail.** Each explanation sentence is generated only from retrieved evidence (genre-matched or feature-similarity-matched prior likes), with a guardrail that rejects any generated sentence referencing a song or genre not present in that evidence — preventing the LLM from inventing history that doesn't exist. The tradeoff is that if a song has no reusable evidence (already used elsewhere in the batch, or no history at all), the explanation falls back to numeric-only, which is less compelling to the user.
+
+---
+
+## Sample Interactions
+
+*(To be added — paste 2–3 real runs: user input preferences → recommended songs with explanations.)*
+```
 
 ```
+
+## Testing Summary
+
+**What worked.** The pure scoring/weighting logic (`Recommender.compute_target`, `score_song`, `FeedbackHandler.adjust_weight`) tested cleanly from the start — inputs and outputs are deterministic, so it was mostly a matter of writing down the cases from the spec and checking the numbers by hand.
+
+**What didn't.** Writing the tests surfaced several real bugs and gaps rather than just confirming things worked:
+- `RAGEvidenceFinder.find_evidence` was missing the "exactly one genre match" branch from the spec — it returned only that single song instead of pairing it with the closest feature-similarity match from the rest of history, so evidence #2 was silently missing.
+- Several tests wrote to the same hardcoded path (`/tmp/unused.json`) instead of an isolated `tmp_path`, so interaction history leaked between test runs and even across test files — tests would pass or fail depending on execution order rather than on the logic being correct.
+- `ExplanationGenerator` was calling the LLM even when no RAG evidence existed for a song, contradicting the intended behavior of only calling the LLM when there's evidence to ground the explanation.
+- The Gemini API call failures (e.g. quota errors) were being silently swallowed by a bare `except Exception: pass`, so a rate-limited/failed LLM call was indistinguishable from a successful one — the fallback template text looked enough like a real explanation that it wasn't obvious the LLM was never actually being reached.
+
+**What we learned.** Tests that pass don't mean the logic is correct if the test itself is wrong or the test environment is contaminated — several of the failures above were bugs in the tests (bad expected values, shared mutable fixtures), not just in the implementation, and both had to be checked. Silently swallowing exceptions around external API calls makes debugging feel like guesswork; adding a log line for the success/failure/fallback path made it possible to tell at a glance whether a response actually came from the LLM.
+
 ```
----
+======================================================== test session starts =========================================================
+platform win32 -- Python 3.13.6, pytest-9.1.1, pluggy-1.6.0
+rootdir: C:\Users\Faustine Chen\FC\Master\CodePath\AI110\applied-ai-system-project
+plugins: anyio-4.14.2
+collected 40 items                                                                                                                    
 
-## Experiments You Tried
+tests\test_explanation_generator.py .....                                                                                       [ 12%]
+tests\test_feedback_handler.py .......                                                                                          [ 30%]
+tests\test_gemini_client.py ....                                                                                                [ 40%]
+tests\test_interaction_log_store.py .                                                                                           [ 42%]
+tests\test_rag_evidence_finder.py .......                                                                                       [ 60%]
+tests\test_recommender.py ................                                                                                      [100%]
 
+========================================================= 40 passed in 1.59s =========================================================
 
----
-
-## Limitations and Risks
-
-
----
+```
 
 ## Reflection
+
+*(A brief, general note on what this project taught you about AI and problem-solving. Keep this high-level — the graded reflection on AI collaboration, one helpful/one flawed AI suggestion, and system limitations belongs in `model_card.md`, not here.)*
+
+---
