@@ -117,7 +117,21 @@ Additional tests can be added in `tests/test_recommender.py`.
 
 ## Sample Interactions
 
-The transcripts below were captured with `python main.py --verbose`, so the session-weights lines and `[gemini_client] LLM call succeeded -> ...` lines are visible — this is the diagnostic output, intentionally suppressed by default (see Setup step 4). For a clean end-user demo, run without `--verbose` and these lines won't appear.
+This app is an interactive CLI, so the command, the inputs, and the outputs are all part of the same transcript rather than separate blocks. Each block below was produced by running:
+
+```bash
+python main.py --verbose
+```
+
+Everything typed after a prompt (e.g. `Enter user ID: dev_test`, `Favorite genre (optional): pop`) is the **example input**; everything printed after that (the ranked table, the explanation column, the log lines) is the **example output**. `--verbose` is what makes the session-weights lines and `[gemini_client] LLM call succeeded -> ...` lines visible — this diagnostic output is intentionally suppressed by default (see Setup step 4) so a plain `python main.py` run stays clean for an end user.
+
+To reproduce: run the same command and, at `Enter user ID:`, type any new/different user ID — everything else (genre, mood, targets) can be answered the same way shown below. A new user ID means no interaction history yet, so you'll reproduce the same "no additional history evidence" / Fallback-tier behavior shown in the third transcript, rather than needing to match it exactly.
+
+**Reliability / guardrail results**, visible directly in the transcripts below:
+- **Groundedness guardrail:** whenever a song has no reusable RAG evidence, the explanation falls back to `"no additional history evidence available."` instead of letting the LLM invent history — see song #2 and #3 in the first transcript.
+- **Real (non-mocked) LLM call succeeding:** the third transcript (`dev_test3`) shows the full live network trace to `generativelanguage.googleapis.com` and `[gemini_client] LLM call succeeded -> using generated explanation`, proving the guardrail is exercised against an actual Gemini response, not a stub.
+- **Fallback tier under missing data:** the same `dev_test3` transcript shows all-`Fallback` tier, score `0` results when no genre/mood/targets are given, and the system still runs end-to-end rather than erroring.
+- **Weight adjustment from dislikes:** compare the weights dict printed before/after a dislike (e.g. `{'acousticness': 0.3, ...}` → adjusted values in transcript 1) — confirms disliked-feature weight reduction is really happening, not just claimed.
 
 ```
 Enter user ID: dev_test
@@ -331,7 +345,109 @@ Liked song numbers:
 Select disliked songs by number (comma-separated, blank for none):
 Disliked song numbers: 
 ```
+
+```
+Enter user ID: dev_test3
+Favorite genre (optional): 
+Favorite mood (optional): 
+Target energy (optional): 
+Target danceability (optional): 
+Likes acoustic songs? (yes/no/blank): 
+[__main__] current weights: {'energy': 0.3, 'danceability': 0.3, 'acousticness': 0.3, 'valence': 0.1}
++-----+--------------+-----------+----------+---------+---------------------------------+
+|   # | Title        | Artist    | Tier     |   Score | Explanation                     |
++=====+==============+===========+==========+=========+=================================+
+|   1 | Sunrise City | Neon Echo | Fallback |       0 | no preference data available to |
+|     |              |           |          |         | compare.                        |
+|     |              |           |          |         | no additional history evidence  |
+|     |              |           |          |         | available.                      |
++-----+--------------+-----------+----------+---------+---------------------------------+
+|   2 | Midnight     | LoRoom    | Fallback |       0 | no preference data available to |
+|     | Coding       |           |          |         | compare.                        |
+|     |              |           |          |         | no additional history evidence  |
+|     |              |           |          |         | available.                      |
++-----+--------------+-----------+----------+---------+---------------------------------+
+|   3 | Storm Runner | Voltline  | Fallback |       0 | no preference data available to |
+|     |              |           |          |         | compare.                        |
+|     |              |           |          |         | no additional history evidence  |
+|     |              |           |          |         | available.                      |
++-----+--------------+-----------+----------+---------+---------------------------------+
+|   4 | Library Rain | Paper     | Fallback |       0 | no preference data available to |
+|     |              | Lanterns  |          |         | compare.                        |
+|     |              |           |          |         | no additional history evidence  |
+|     |              |           |          |         | available.                      |
++-----+--------------+-----------+----------+---------+---------------------------------+
+|   5 | Gym Hero     | Max Pulse | Fallback |       0 | no preference data available to |
+|     |              |           |          |         | compare.                        |
+|     |              |           |          |         | no additional history evidence  |
+|     |              |           |          |         | available.                      |
++-----+--------------+-----------+----------+---------+---------------------------------+
+
+Select liked songs by number (comma-separated, blank for none):
+Liked song numbers: 1
+Select disliked songs by number (comma-separated, blank for none):
+Disliked song numbers: 2
+[__main__] current weights: {'energy': 0.3, 'danceability': 0.3, 'acousticness': 0.3, 'valence': 0.1}
+[google_genai.models] AFC is enabled with max remote calls: 10.
+[httpcore.connection] connect_tcp.started host='generativelanguage.googleapis.com' port=443 local_address=None timeout=None socket_options=None
+[httpcore.connection] connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x000001C44FF941A0>
+[httpcore.connection] start_tls.started ssl_context=<ssl.SSLContext object at 0x000001C44FEB4D70> server_hostname='generativelanguage.googleapis.com' timeout=None
+[httpcore.connection] start_tls.complete return_value=<httpcore._backends.sync.SyncStream object at 0x000001C44FEB9950>
+[httpcore.http11] send_request_headers.started request=<Request [b'POST']>
+[httpcore.http11] send_request_headers.complete
+[httpcore.http11] send_request_body.started request=<Request [b'POST']>
+[httpcore.http11] send_request_body.complete
+[httpcore.http11] receive_response_headers.started request=<Request [b'POST']>
+[httpcore.http11] receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'X-Gemini-Service-Tier', b'standard'), (b'Content-Type', b'application/json; charset=UTF-8'), (b'Vary', b'Origin'), (b'Vary', b'X-Origin'), (b'Vary', b'Referer'), (b'Content-Encoding', b'gzip'), (b'Date', b'Sun, 02 Aug 2026 23:04:18 GMT'), (b'Server', b'scaffolding on HTTPServer2'), (b'X-XSS-Protection', b'0'), (b'X-Frame-Options', b'SAMEORIGIN'), (b'X-Content-Type-Options', b'nosniff'), (b'Server-Timing', b'gfet4t7; dur=516'), (b'Alt-Svc', b'h3=":443"; ma=2592000,h3-29=":443"; ma=2592000'), (b'Transfer-Encoding', b'chunked')])
+[httpx] HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent "HTTP/1.1 200 OK"
+[httpcore.http11] receive_response_body.started request=<Request [b'POST']>
+[httpcore.http11] receive_response_body.complete
+[httpcore.http11] response_closed.started
+[httpcore.http11] response_closed.complete
+[gemini_client] LLM call succeeded -> using generated explanation
++-----+--------------+-------------+----------+---------+--------------------------------------+
+|   # | Title        | Artist      | Tier     |   Score | Explanation                          |
++=====+==============+=============+==========+=========+======================================+
+|   1 | Storm Runner | Voltline    | Fallback |       0 | no preference data available to      |
+|     |              |             |          |         | compare.                             |
+|     |              |             |          |         | Although there is no preference data |
+|     |              |             |          |         | available to compare user habits,    |
+|     |              |             |          |         | 'Storm Runner' by Voltline shares a  |
+|     |              |             |          |         | similar high-energy electronic style |
+|     |              |             |          |         | that makes it a great follow-up to   |
+|     |              |             |          |         | 'Sunrise City' by Neon Echo.         |
++-----+--------------+-------------+----------+---------+--------------------------------------+
+|   2 | Library Rain | Paper       | Fallback |       0 | no preference data available to      |
+|     |              | Lanterns    |          |         | compare.                             |
+|     |              |             |          |         | no additional history evidence       |
+|     |              |             |          |         | available.                           |
++-----+--------------+-------------+----------+---------+--------------------------------------+
+|   3 | Gym Hero     | Max Pulse   | Fallback |       0 | no preference data available to      |
+|     |              |             |          |         | compare.                             |
+|     |              |             |          |         | no additional history evidence       |
+|     |              |             |          |         | available.                           |
++-----+--------------+-------------+----------+---------+--------------------------------------+
+|   4 | Spacewalk    | Orbit Bloom | Fallback |       0 | no preference data available to      |
+|     | Thoughts     |             |          |         | compare.                             |
+|     |              |             |          |         | no additional history evidence       |
+|     |              |             |          |         | available.                           |
++-----+--------------+-------------+----------+---------+--------------------------------------+
+|   5 | Coffee Shop  | Slow Stereo | Fallback |       0 | no preference data available to      |
+|     | Stories      |             |          |         | compare.                             |
+|     |              |             |          |         | no additional history evidence       |
+|     |              |             |          |         | available.                           |
++-----+--------------+-------------+----------+---------+--------------------------------------+
+
+Select liked songs by number (comma-separated, blank for none):
+Liked song numbers: 
+Select disliked songs by number (comma-separated, blank for none):
+Disliked song numbers: 
+[httpcore.connection] close.started
+[httpcore.connection] close.complete
+```
 ## Testing Summary
+
+>**Summary:** 40/40 tests passed across 6 test files. The AI struggled most with silent failure paths — LLM call errors and missing evidence branches didn't surface as test failures until edge cases and failure paths were specifically targeted, not just normal use. Adding explicit logging for the LLM success/failure/fallback path and isolating test fixtures (`tmp_path` instead of shared hardcoded paths) fixed the root causes.
 
 **What worked.** The pure scoring/weighting logic (`Recommender.compute_target`, `score_song`, `FeedbackHandler.adjust_weight`) tested cleanly from the start — inputs and outputs are deterministic, so it was mostly a matter of writing down the cases from the spec and checking the numbers by hand.
 
@@ -368,5 +484,13 @@ This project taught me that having a clear architecture matters more than gettin
 It also reinforced that passing tests and clean-looking output don't guarantee correctness. Several real bugs only surfaced once tests targeted edge cases and failure paths, not just normal use.
 
 *(See `model_card.md` for the graded reflection on AI collaboration, one helpful and one flawed AI suggestion, and system limitations.)*
+
+---
+
+## Portfolio Artifact
+
+**Code:** https://github.com/FaustineChen/applied-ai-system-project
+
+**What this project says about me as an AI engineer.** I like to keep the LLM small and controlled: the ranking and weight logic are plain, testable code, and the model is only used at the end to write one grounded sentence. I also don't trust an API call to fail loudly by itself, so I added a guardrail against ungrounded output and logging to show whether the LLM call actually succeeded. This project shows I care more about a system being correct and checkable than about it looking impressive.
 
 ---

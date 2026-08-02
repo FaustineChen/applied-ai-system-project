@@ -54,5 +54,75 @@
     },
     "mood_used": "happy",
     "genre_used": "pop"
+  },
+  {
+    "user_id": "dev_test2",
+    "song_id": 6,
+    "feedback": "liked",
+    "timestamp": "2026-08-02T19:01:35.421679",
+    "weights_used": {
+      "energy": 0.3,
+      "danceability": 0.3,
+      "acousticness": 0.3,
+      "valence": 0.1
+    },
+    "mood_used": "chill",
+    "genre_used": "lofi"
+  },
+  {
+    "user_id": "dev_test2",
+    "song_id": 4,
+    "feedback": "disliked",
+    "timestamp": "2026-08-02T19:01:35.423851",
+    "weights_used": {
+      "energy": 0.2,
+      "danceability": 0.3,
+      "acousticness": 0.3,
+      "valence": 0.1
+    },
+    "mood_used": "chill",
+    "genre_used": "lofi"
+  },
+  {
+    "user_id": "dev_test2",
+    "song_id": 2,
+    "feedback": "disliked",
+    "timestamp": "2026-08-02T19:01:35.429363",
+    "weights_used": {
+      "energy": 0.2,
+      "danceability": 0.2,
+      "acousticness": 0.3,
+      "valence": 0.1
+    },
+    "mood_used": "chill",
+    "genre_used": "lofi"
+  },
+  {
+    "user_id": "dev_test3",
+    "song_id": 1,
+    "feedback": "liked",
+    "timestamp": "2026-08-02T19:04:19.255885",
+    "weights_used": {
+      "energy": 0.3,
+      "danceability": 0.3,
+      "acousticness": 0.3,
+      "valence": 0.1
+    },
+    "mood_used": null,
+    "genre_used": null
+  },
+  {
+    "user_id": "dev_test3",
+    "song_id": 2,
+    "feedback": "disliked",
+    "timestamp": "2026-08-02T19:04:19.258455",
+    "weights_used": {
+      "energy": 0.3,
+      "danceability": 0.3,
+      "acousticness": 0.3,
+      "valence": 0.1
+    },
+    "mood_used": null,
+    "genre_used": null
   }
 ]
